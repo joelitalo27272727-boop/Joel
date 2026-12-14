@@ -1,5 +1,5 @@
 // Cloudflare Worker: guarda os segredos. NUNCA escreva chaves neste arquivo.
-const PRODUTOS = { basica: "Conta Básica (R$ 10)", pro: "Conta Pro (R$ 25)", vip: "Conta VIP (R$ 50)" };
+const PRODUTOS = { conta: "Conta (R$ 0,99)" };
 const CLIENT_ID = "1578925064655478905";
 const REGRA = "Você é o assistente de uma loja. Responda em português, de forma curta e direta.";
 const GOOGLE = "https://generativelanguage.googleapis.com/v1beta/models/";
@@ -62,7 +62,7 @@ export default {
           content: `<@${env.DONO_ID}> novo pedido **${corpo.codigo}**\nProduto: ${produto}\nCliente: <@${user.id}>\n⚠️ Confira no banco se o Pix caiu antes de entregar.`,
           allowed_mentions: { users: [env.DONO_ID, user.id] },
         });
-        return json({ convite: env.CONVITE });
+        return json({ convite: "https://discord.gg/eMfEFZR6mT" });
       }
 
       if (rota === "/chat") {
