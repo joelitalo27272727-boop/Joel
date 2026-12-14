@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Loja de Contas</title>
+<link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@700&family=Sora:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{--cor:#8b5cf6;--fundo:#0d0a1f}
+*{box-sizing:border-box;margin:0}
+body{background:var(--fundo);color:#fff;font:16px/1.5 Sora,sans-serif;min-height:100vh}
+canvas#p{position:fixed;inset:0;z-index:-1;pointer-events:none}
+main{max-width:760px;margin:auto;padding:24px 16px}
+h1{font:700 clamp(2rem,9vw,4rem)/1.1 Unbounded,sans-serif;margin:32px 0 12px}
+h2{font:700 1.2rem Unbounded,sans-serif;margin:40px 0 12px}
+button,input,select,textarea{font:inherit;border-radius:12px;border:1px solid #fff3;background:#ffffff14;color:#fff;padding:10px 14px}
+button{cursor:pointer;background:var(--cor);border:0;font-weight:600}
+option{color:#000}
+.item{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:16px 0;border-bottom:2px solid var(--cor)}
+.linha{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}
+#pix{display:none;margin-top:16px}
+#qr{background:#fff;padding:12px;width:max-content;border-radius:12px}
+textarea{width:100%;word-break:break-all}
+#chat{max-height:320px;overflow:auto;white-space:pre-wrap}
+#chat p{margin:8px 0}
+#msg{flex:1;min-width:180px}
+a{color:#fff}
+</style>
+</head>
+<body>
+<canvas id="p"></canvas>
+<main>
+<div class="linha"><button id="login">Entrar com Discord</button></div>
+<h1 id="ola">Sua próxima conta está aqui</h1>
+<p>Escolha, pague no Pix e finalize no nosso Discord.</p>
+
+<h2>Contas</h2>
+<div id="loja"></div>
+<div id="pix">
+  <p id="resumo"></p>
+  <div id="qr"></div>
+  <textarea id="copia" rows="4" readonly></textarea>
+  <div class="linha"><button id="copiar">Copiar Pix</button><button id="paguei">Já paguei, chamar o vendedor</button></div>
+  <p id="status"></p>
+</div>
+
+<h2>Assistente</h2>
+<div id="chat"></div>
+<div class="linha"><input id="msg" placeholder="Pergunte qualquer coisa"><button id="enviar">Enviar</button></div>
+<div class="linha">
+  <select id="ia"></select><button id="trocar">Trocar IA</button>
+  <select id="voz"><option>Kore</option><option>Puck</option><option>Charon</option><option>Zephyr</option><option value="">Sem voz</option></select>
+</div>
+
+<h2>Deixe do seu jeito</h2>
+<div class="linha">
+  <label>Destaque <input type="color" id="cor"></label>
+  <label>Fundo <input type="color" id="fundo"></label>
+  <label>Partículas <input type="range" id="qtd" min="0" max="200"></label>
+  <input id="nome" placeholder="Seu apelido" maxlength="20">
+</div>
+</main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script>
+const CONFIG = {
+  API: "https://SEU-WORKER.workers.dev",          // endereço do seu Worker, sem / no fim
+  CLIENT_ID: "1578925064655478905",
+  PIX: "77eec55b-d4b1-4354-9c5a-8d2edb7d7c81",
+  NOME_PIX: "SEU NOME",                            // titular da conta, sem acento
+  CIDADE: "SUA CIDADE",
+  CONTAS: [                                        // edite os produtos (iguais aos do worker.js)
+    {id:"basica", nome:"Conta Básica", preco:10},
+    {id:"pro", nome:"Conta Pro", preco:25},
+    {id:"vip", nome:"Conta VIP", preco:50}
+  ]
+};
+const $ = id => document.getElementById(id);
+const ler = (k,d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d } catch { return d } };
+const salvar = (k,v) => { try { localStorage.setItem(k,JSON.stringify(v)) } catch {} };
+
+// Login
+const volta = new URLSearchParams(location.hash.slice(1));
+let token = null;
+try {
+  if (volta.get("access_token") && volta.get("state") === sessionStorage.state) sessionStorage.token = volta.get("access_token");
+  token = sessionStorage.token;
+} catch {}
+if (location.hash) history.replaceState(null,"",location.pathname);
+if (token) $("login").textContent = "Conectado ✓";
+$("login").onclick = () => {
+  sessionStorage.state = crypto.randomUUID();
+  location.href = "https://discord.com/oauth2/authorize?" + new URLSearchParams({
+    client_id:CONFIG.CLIENT_ID, response_type:"token", scope:"identify",
+    redirect_uri:location.origin+location.pathname, state:sessionStorage.state});
+};
+async function api(rota, corpo) {
+  if (!token) throw Error("Entre com o Discord primeiro.");
+  const r = await fetch(CONFIG.API+rota, {method:"POST",
+    headers:{"Content-Type":"application/json", Authorization:"Bearer "+token}, body:JSON.stringify(corpo)});
+  const d = await r.json();
+  if (!r.ok) throw Error(d.erro || "Falha no servidor");
+  return d;
+}
+
+// Pix (copia e cola padrão do Banco Central)
+const campo = (id,v) => id + String(v.length).padStart(2,"0") + v;
+function pix(valor, txid) {
+  const s = campo("00","01") + campo("26",campo("00","br.gov.bcb.pix")+campo("01",CONFIG.PIX)) +
+    campo("52","0000") + campo("53","986") + campo("54",valor.toFixed(2)) + campo("58","BR") +
+    campo("59",CONFIG.NOME_PIX.slice(0,25)) + campo("60",CONFIG.CIDADE.slice(0,15)) +
+    campo("62",campo("05",txid)) + "6304";
+  let c = 0xFFFF;
+  for (const ch of s) { c ^= ch.charCodeAt(0)<<8; for (let i=0;i<8;i++) c = (c&0x8000 ? (c<<1)^0x1021 : c<<1) & 0xFFFF; }
+  return s + c.toString(16).toUpperCase().padStart(4,"0");
+}
+let pedido;
+CONFIG.CONTAS.forEach(c => {
+  const d = document.createElement("div"); d.className = "item";
+  d.innerHTML = `<span>${c.nome}<br><b>R$ ${c.preco.toFixed(2).replace(".",",")}</b></span><button>Comprar</button>`;
+  d.querySelector("button").onclick = () => {
+    pedido = {id:c.id, codigo:"PED"+Math.random().toString(36).slice(2,8).toUpperCase()};
+    $("pix").style.display = "block";
+    $("resumo").textContent = `${c.nome}, pedido ${pedido.codigo}`;
+    $("copia").value = pix(c.preco, pedido.codigo);
+    $("qr").innerHTML = ""; new QRCode($("qr"), {text:$("copia").value, width:200, height:200});
+    $("status").textContent = ""; $("pix").scrollIntoView({behavior:"smooth"});
+  };
+  $("loja").append(d);
+});
+$("copiar").onclick = () => navigator.clipboard.writeText($("copia").value).then(() => $("status").textContent = "Pix copiado.");
+$("paguei").onclick = async () => {
+  $("paguei").disabled = true;
+  try {
+    const d = await api("/pedido", pedido);
+    $("status").innerHTML = "Vendedor avisado. Guarde seu código e entre no servidor: ";
+    const a = document.createElement("a"); a.href = d.convite; a.textContent = d.convite; $("status").append(a);
+  } catch (e) { $("status").textContent = e.message; }
+  $("paguei").disabled = false;
+};
+
+// IA e voz
+const IAS = ["Gemini","Gemini reserva","Groq","OpenRouter","Mistral","Cerebras"];
+IAS.forEach((n,i) => $("ia").add(new Option(n,i)));
+$("ia").value = ler("ia",0);
+$("ia").onchange = () => salvar("ia",+$("ia").value);
+$("trocar").onclick = () => { $("ia").value = (+$("ia").value+1) % IAS.length; $("ia").onchange(); };
+let audio, historico = [];
+const falar = (quem,t) => { const p = document.createElement("p"); p.textContent = quem+": "+t; $("chat").append(p); $("chat").scrollTop = 1e9; };
+async function tocar(texto) {
+  const d = await api("/voz", {texto, voz:$("voz").value});
+  const bytes = Uint8Array.from(atob(d.audio), c => c.charCodeAt(0));
+  let buf;
+  if (d.tipo.includes("wav") || d.tipo.includes("mp")) buf = await audio.decodeAudioData(bytes.buffer);
+  else {
+    const pcm = new Int16Array(bytes.buffer);
+    buf = audio.createBuffer(1, pcm.length, 24000);
+    buf.getChannelData(0).set(Float32Array.from(pcm, v => v/32768));
+  }
+  const s = audio.createBufferSource(); s.buffer = buf; s.connect(audio.destination); s.start();
+}
+async function enviar() {
+  const texto = $("msg").value.trim(); if (!texto) return;
+  audio ??= new AudioContext(); audio.resume(); // liberado pelo toque do usuário
+  $("msg").value = ""; falar("Você",texto);
+  historico.push({role:"user",content:texto}); historico = historico.slice(-9);
+  try {
+    const d = await api("/chat", {mensagens:historico, ia:+$("ia").value});
+    historico.push({role:"assistant",content:d.texto});
+    $("ia").value = d.ia; $("ia").onchange();
+    falar(IAS[d.ia], d.texto);
+    if ($("voz").value) tocar(d.texto).catch(e => falar("Voz",e.message));
+  } catch (e) { historico.pop(); falar("Erro",e.message); }
+}
+$("enviar").onclick = enviar;
+$("msg").onkeydown = e => { if (e.key === "Enter") enviar(); };
+
+// Personalização
+const pref = ler("pref", {cor:"#8b5cf6", fundo:"#0d0a1f", qtd:80, nome:""});
+function aplicar() {
+  document.documentElement.style.setProperty("--cor",pref.cor);
+  document.documentElement.style.setProperty("--fundo",pref.fundo);
+  $("ola").textContent = pref.nome ? `${pref.nome}, sua próxima conta está aqui` : "Sua próxima conta está aqui";
+}
+for (const k in pref) { $(k).value = pref[k]; $(k).oninput = () => { pref[k] = $(k).value; salvar("pref",pref); aplicar(); }; }
+aplicar();
+
+// Partículas brancas
+const cv = $("p"), x = cv.getContext("2d");
+const ajustar = () => { cv.width = innerWidth; cv.height = innerHeight; };
+onresize = ajustar; ajustar();
+const pts = Array.from({length:200}, () => [Math.random(), Math.random(), Math.random()*2+.5, Math.random()-.5]);
+const parado = matchMedia("(prefers-reduced-motion: reduce)").matches;
+(function anima() {
+  x.clearRect(0,0,cv.width,cv.height); x.fillStyle = "#fffc";
+  pts.slice(0,+pref.qtd).forEach(p => {
+    if (!parado) { p[1] = (p[1] - p[2]*.0003 + 1) % 1; p[0] = (p[0] + p[3]*.0004 + 1) % 1; }
+    x.beginPath(); x.arc(p[0]*cv.width, p[1]*cv.height, p[2], 0, 7); x.fill();
+  });
+  requestAnimationFrame(anima);
+})();
+</script>
+</body>
+</html>
