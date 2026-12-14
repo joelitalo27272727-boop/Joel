@@ -30,7 +30,7 @@ a{color:#fff}
 <body>
 <canvas id="p"></canvas>
 <main>
-<div class="linha"><button id="login">Entrar com Discord</button></div>
+<div class="linha"><button id="login">Entrar com Discord</button> <a href="https://discord.gg/eMfEFZR6mT" target="_blank" rel="noopener">Entrar no servidor</a></div>
 <h1 id="ola">Sua próxima conta está aqui</h1>
 <p>Escolha, pague no Pix e finalize no nosso Discord.</p>
 
@@ -68,11 +68,7 @@ const CONFIG = {
   PIX: "77eec55b-d4b1-4354-9c5a-8d2edb7d7c81",
   NOME_PIX: "SEU NOME",                            // titular da conta, sem acento
   CIDADE: "SUA CIDADE",
-  CONTAS: [                                        // edite os produtos (iguais aos do worker.js)
-    {id:"basica", nome:"Conta Básica", preco:10},
-    {id:"pro", nome:"Conta Pro", preco:25},
-    {id:"vip", nome:"Conta VIP", preco:50}
-  ]
+  CONTAS: [ {id:"conta", nome:"Conta", preco:0.99} ]
 };
 const $ = id => document.getElementById(id);
 const ler = (k,d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d } catch { return d } };
