@@ -32,17 +32,11 @@ a{color:#fff}
 <main>
 <div class="linha"><button id="login">Entrar com Discord</button> <a href="https://discord.gg/eMfEFZR6mT" target="_blank" rel="noopener">Entrar no servidor</a></div>
 <h1 id="ola">Sua próxima conta está aqui</h1>
-<p>Escolha, pague no Pix e finalize no nosso Discord.</p>
+<p>Escolha, e finalize no nosso Discord.</p>
 
 <h2>Contas</h2>
 <div id="loja"></div>
-<div id="pix">
-  <p id="resumo"></p>
-  <div id="qr"></div>
-  <textarea id="copia" rows="4" readonly></textarea>
-  <div class="linha"><button id="copiar">Copiar Pix</button><button id="paguei">Já paguei, chamar o vendedor</button></div>
-  <p id="status"></p>
-</div>
+<div id="entrar" class="linha" style="display:none"><a href="https://discord.gg/eMfEFZR6mT" target="_blank" rel="noopener" style="background:var(--cor);padding:12px 20px;border-radius:12px;font-weight:600;text-decoration:none">Entrar no Discord</a></div>
 
 <h2>Assistente</h2>
 <div id="chat"></div>
@@ -60,14 +54,10 @@ a{color:#fff}
   <input id="nome" placeholder="Seu apelido" maxlength="20">
 </div>
 </main>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <script>
 const CONFIG = {
-  API: "https://SEU-WORKER.workers.dev",          // endereço do seu Worker, sem / no fim
+  API: "",  // vazio: o próprio site responde
   CLIENT_ID: "1578925064655478905",
-  PIX: "77eec55b-d4b1-4354-9c5a-8d2edb7d7c81",
-  NOME_PIX: "SEU NOME",                            // titular da conta, sem acento
-  CIDADE: "SUA CIDADE",
   CONTAS: [ {id:"conta", nome:"Conta", preco:0.99} ]
 };
 const $ = id => document.getElementById(id);
@@ -98,41 +88,12 @@ async function api(rota, corpo) {
   return d;
 }
 
-// Pix (copia e cola padrão do Banco Central)
-const campo = (id,v) => id + String(v.length).padStart(2,"0") + v;
-function pix(valor, txid) {
-  const s = campo("00","01") + campo("26",campo("00","br.gov.bcb.pix")+campo("01",CONFIG.PIX)) +
-    campo("52","0000") + campo("53","986") + campo("54",valor.toFixed(2)) + campo("58","BR") +
-    campo("59",CONFIG.NOME_PIX.slice(0,25)) + campo("60",CONFIG.CIDADE.slice(0,15)) +
-    campo("62",campo("05",txid)) + "6304";
-  let c = 0xFFFF;
-  for (const ch of s) { c ^= ch.charCodeAt(0)<<8; for (let i=0;i<8;i++) c = (c&0x8000 ? (c<<1)^0x1021 : c<<1) & 0xFFFF; }
-  return s + c.toString(16).toUpperCase().padStart(4,"0");
-}
-let pedido;
 CONFIG.CONTAS.forEach(c => {
   const d = document.createElement("div"); d.className = "item";
   d.innerHTML = `<span>${c.nome}<br><b>R$ ${c.preco.toFixed(2).replace(".",",")}</b></span><button>Comprar</button>`;
-  d.querySelector("button").onclick = () => {
-    pedido = {id:c.id, codigo:"PED"+Math.random().toString(36).slice(2,8).toUpperCase()};
-    $("pix").style.display = "block";
-    $("resumo").textContent = `${c.nome}, pedido ${pedido.codigo}`;
-    $("copia").value = pix(c.preco, pedido.codigo);
-    $("qr").innerHTML = ""; new QRCode($("qr"), {text:$("copia").value, width:200, height:200});
-    $("status").textContent = ""; $("pix").scrollIntoView({behavior:"smooth"});
-  };
+  d.querySelector("button").onclick = () => { $("entrar").style.display = "flex"; };
   $("loja").append(d);
 });
-$("copiar").onclick = () => navigator.clipboard.writeText($("copia").value).then(() => $("status").textContent = "Pix copiado.");
-$("paguei").onclick = async () => {
-  $("paguei").disabled = true;
-  try {
-    const d = await api("/pedido", pedido);
-    $("status").innerHTML = "Vendedor avisado. Guarde seu código e entre no servidor: ";
-    const a = document.createElement("a"); a.href = d.convite; a.textContent = d.convite; $("status").append(a);
-  } catch (e) { $("status").textContent = e.message; }
-  $("paguei").disabled = false;
-};
 
 // IA e voz
 const IAS = ["Gemini","Gemini reserva","Groq","OpenRouter","Mistral","Cerebras"];
